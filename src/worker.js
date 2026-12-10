@@ -8,7 +8,11 @@
 //   POST /api/event        {kind, cid, code?, page?}             page views from the snippet
 //   POST /webhook/stripe   Stripe checkout.session.completed → sale (set the signing secret in Settings)
 //   GET  /admin            your dashboard (password created on first visit)
+//   GET  /admin/briefs     video briefs: one page per video, kept as an archive
+//   GET  /admin/guide      the hand-off guide tab
+//   GET  /b/<token>        a single brief shared with an editor (only when the owner turns its link on)
 import { dashboardPage, settingsPage, loginPage, setupPage, layout, esc } from './admin.js';
+import { briefsListPage, briefPage, guidePage, STATUSES, BRIEF_KEYS, CHECK_KEYS } from './briefs.js';
 import { SNIPPET } from './snippet.js';
 import { CONFIG } from './config.js';
 import { MARK } from './brand.js';
@@ -33,6 +37,7 @@ export default {
       if (p === '/api/event' && req.method === 'POST') return cors(await apiEvent(req, env, ctx));
       if (p === '/webhook/stripe' && req.method === 'POST') return stripeWebhook(req, env);
       if (p === '/admin' || p.startsWith('/admin/')) return admin(p, req, env, url);
+      if (p.startsWith('/b/')) return sharedBrief(p, req, env, url);
       if (p === '/health') return json({ ok: true, time: now() });
       if (p === '/') return home(env, url);
       return new Response('Not found', { status: 404 });
@@ -60,6 +65,8 @@ async function ensureSchema(env) {
     'CREATE INDEX IF NOT EXISTS sales_ts ON sales(ts)',
     'CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, kind TEXT, cid TEXT, code TEXT, page TEXT)',
     'CREATE INDEX IF NOT EXISTS events_ts ON events(ts)',
+    "CREATE TABLE IF NOT EXISTS briefs (id TEXT PRIMARY KEY, title TEXT DEFAULT '', status TEXT DEFAULT 'idea', video_id TEXT, share TEXT UNIQUE, data TEXT DEFAULT '{}', created TEXT, updated TEXT)",
+    'CREATE INDEX IF NOT EXISTS briefs_updated ON briefs(updated)',
   ];
   await env.DB.batch(stmts.map(s => env.DB.prepare(s)));
   schemaReady = true;
@@ -264,6 +271,8 @@ async function admin(p, req, env, url) {
   }
   if (p === '/admin/logout') return new Response(null, { status: 303, headers: { Location: url.origin + '/admin', 'set-cookie': setCookie(SESS, '', 0) } });
   if (!(await isAdmin(req, env))) return html(loginPage({}), 401);
+  if (p === '/admin/guide') return html(guidePage({ business: (await meta.get(env, 'business_name')) || '' }));
+  if (p === '/admin/briefs' || p.startsWith('/admin/briefs/')) return adminBriefs(p, req, env, url);
 
   if (req.method === 'POST') {
     const f = await req.formData(); const g = k => clean(f.get(k), 300);
@@ -279,14 +288,16 @@ async function admin(p, req, env, url) {
     if (p === '/admin/offer/delete') { await env.DB.prepare('DELETE FROM offers WHERE id=?').bind(g('id')).run(); return back('Offer deleted (its links stay, unattached).'); }
     if (p === '/admin/link') {
       const code = g('code').toLowerCase().replace(/[^a-z0-9-]/g, ''); const offer = g('offer'); const vid = ytId(g('video'));
-      if (!codeOk(code)) return back('Code can use letters, numbers and dashes only.');
-      if (!offer) return back('Pick an offer for the link.');
+      const ret = /^\/admin\/briefs\/[a-z0-9]{16}$/.test(g('return')) ? g('return') : ''; // made from a brief → go back to it
+      const done = n => ret ? Response.redirect(url.origin + ret + '?n=' + encodeURIComponent(n), 303) : back(n);
+      if (!codeOk(code)) return done('Code can use letters, numbers and dashes only.');
+      if (!offer) return done('Pick an offer for the link.');
       let dest = g('dest', 500) || null; if (dest && !/^https?:\/\//.test(dest)) dest = 'https://' + dest;
       const r = await env.DB.prepare('INSERT OR IGNORE INTO links (code,offer,video_id,placement,dest,label,created) VALUES (?,?,?,?,?,?,?)')
         .bind(code, offer, vid || null, g('placement') || 'description', dest, g('label'), now()).run();
-      if (r.meta.changes === 0) return back(`The code “${code}” already exists.`);
+      if (r.meta.changes === 0) return done(`The code “${code}” already exists.`);
       if (vid) await upsertVideo(env, vid);
-      return back(`Created ${url.origin}/go/${code}`);
+      return done(`Created ${url.origin}/go/${code}`);
     }
     if (p === '/admin/link/video') { const vid = ytId(g('video')); if (!vid) return back('Paste a YouTube link or video id.'); await env.DB.prepare('UPDATE links SET video_id=? WHERE code=?').bind(vid, g('code')).run(); await upsertVideo(env, vid); return back('Video attached.'); }
     if (p === '/admin/link/delete') { await env.DB.prepare('DELETE FROM links WHERE code=?').bind(g('code')).run(); return back('Link deleted. Its past clicks are kept.'); }
@@ -330,6 +341,105 @@ async function admin(p, req, env, url) {
   const range = ['7', '30', '90', 'all'].includes(url.searchParams.get('r')) ? url.searchParams.get('r') : '30';
   const data = await loadDashboard(env, range);
   return html(dashboardPage({ ...data, range, origin: url.origin, notice: url.searchParams.get('n'), cd: CONFIG.cd, revtrack: CONFIG.revtrack }));
+}
+
+/* ---------- video briefs ---------- */
+const briefIdOk = s => /^[a-z0-9]{16}$/.test(s || '');
+const shareOk = s => /^[a-z0-9]{32}$/.test(s || '');
+async function getBrief(env, col, v) {
+  const b = await env.DB.prepare(`SELECT * FROM briefs WHERE ${col === 'share' ? 'share' : 'id'}=?`).bind(v).first();
+  if (b) b.data = safeJSON(b.data) || {};
+  return b;
+}
+// All-time results per video, rolled up from the tracked links attached to it (same credit rules as the dashboard).
+async function resultsByVideo(env, onlyVid) {
+  const q = async (sql, ...b) => (await env.DB.prepare(sql).bind(...b).all()).results;
+  const links = onlyVid ? await q('SELECT code, video_id FROM links WHERE video_id=?', onlyVid) : await q('SELECT code, video_id FROM links WHERE video_id IS NOT NULL');
+  const out = {};
+  if (!links.length) return { out, links };
+  const codes = links.map(l => l.code); const ph = codes.map(() => '?').join(',');
+  const by = rows => Object.fromEntries(rows.map(r => [r.code, r]));
+  const [c, le, s, vids] = await Promise.all([
+    q(`SELECT code, COUNT(DISTINCT cid) p FROM clicks WHERE code IN (${ph}) GROUP BY code`, ...codes).then(by),
+    q(`SELECT first_code code, COUNT(*) n FROM leads WHERE first_code IN (${ph}) GROUP BY first_code`, ...codes).then(by),
+    q(`SELECT code, COUNT(*) n, COALESCE(SUM(amount),0) rev FROM sales WHERE code IN (${ph}) GROUP BY code`, ...codes).then(by),
+    q('SELECT id, views FROM videos'),
+  ]);
+  const views = Object.fromEntries(vids.map(v => [v.id, v.views]));
+  for (const l of links) {
+    const r = (out[l.video_id] ||= { views: views[l.video_id] || 0, people: 0, leads: 0, sales: 0, rev: 0 });
+    r.people += c[l.code]?.p || 0; r.leads += le[l.code]?.n || 0; r.sales += s[l.code]?.n || 0; r.rev += s[l.code]?.rev || 0;
+  }
+  return { out, links };
+}
+async function saveBrief(env, b, body) {
+  const data = { ...b.data };
+  for (const k of BRIEF_KEYS) if (k in body || CHECK_KEYS.has(k)) data[k] = CHECK_KEYS.has(k) ? (body[k] ? '1' : '') : clean(body[k], 5000);
+  const title = 'title' in body ? clean(body.title, 200) : b.title;
+  const status = STATUSES[body.status] ? body.status : b.status;
+  const vid = ytId(data.video) || null;
+  await env.DB.prepare('UPDATE briefs SET title=?, status=?, video_id=?, data=?, updated=? WHERE id=?').bind(title, status, vid, JSON.stringify(data), now(), b.id).run();
+  if (vid && vid !== b.video_id) { try { await upsertVideo(env, vid); } catch { } }
+  return { ok: true };
+}
+const wantsJSON = req => (req.headers.get('content-type') || '').includes('json') || !(req.headers.get('content-type') || '').includes('form');
+
+async function adminBriefs(p, req, env, url) {
+  const business = (await meta.get(env, 'business_name')) || '';
+  const notice = url.searchParams.get('n');
+  const to = (path, n) => Response.redirect(url.origin + path + (n ? '?n=' + encodeURIComponent(n) : ''), 303);
+  if (p === '/admin/briefs') {
+    const briefs = (await env.DB.prepare('SELECT * FROM briefs ORDER BY updated DESC').all()).results.map(b => ({ ...b, data: safeJSON(b.data) || {} }));
+    const { out } = await resultsByVideo(env);
+    return html(briefsListPage({ briefs, results: out, notice, business }));
+  }
+  if (p === '/admin/briefs/new' && req.method === 'POST') {
+    const id = rid(); await env.DB.prepare("INSERT INTO briefs (id,title,status,data,created,updated) VALUES (?,'','idea','{}',?,?)").bind(id, now(), now()).run();
+    return to('/admin/briefs/' + id);
+  }
+  const [, , , id, action] = p.split('/');
+  if (!briefIdOk(id)) return to('/admin/briefs', 'That brief doesn’t exist.');
+  const b = await getBrief(env, 'id', id);
+  if (!b) return to('/admin/briefs', 'That brief doesn’t exist (it may have been deleted).');
+  if (req.method === 'POST') {
+    if (action === 'save') {
+      const body = await readBody(req); const out = await saveBrief(env, b, body);
+      return wantsJSON(req) ? json(out) : to('/admin/briefs/' + id, 'Saved.');
+    }
+    if (action === 'share') {
+      const f = await req.formData(); const on = f.get('on') === '1';
+      await env.DB.prepare('UPDATE briefs SET share=? WHERE id=?').bind(on ? rid() + rid() : null, id).run();
+      return to('/admin/briefs/' + id, on ? 'Editor link made. Anyone with it can open and edit this brief only.' : 'Editor link turned off. The old link no longer works.');
+    }
+    if (action === 'duplicate') {
+      const keep = ['viewer', 'problem', 'offer', 'promise', 'look', 'approach', 'next', 'i_confirm', 'i_pain', 'i_track', 'i_stakes', 'i_outcomes', 'team'];
+      const data = Object.fromEntries(keep.filter(k => b.data[k]).map(k => [k, b.data[k]]));
+      const nid = rid();
+      await env.DB.prepare("INSERT INTO briefs (id,title,status,data,created,updated) VALUES (?,?,'idea',?,?,?)").bind(nid, ('Copy of ' + (b.title || 'untitled brief')).slice(0, 200), JSON.stringify(data), now(), now()).run();
+      return to('/admin/briefs/' + nid, 'Copied the goal, PLAN and intro. Edit what changes for this video.');
+    }
+    if (action === 'delete') { await env.DB.prepare('DELETE FROM briefs WHERE id=?').bind(id).run(); return to('/admin/briefs', 'Brief deleted.'); }
+    return to('/admin/briefs/' + id);
+  }
+  const offers = (await env.DB.prepare('SELECT id, name FROM offers ORDER BY created').all()).results;
+  const { out, links } = b.video_id ? await resultsByVideo(env, b.video_id) : { out: {}, links: [] };
+  const result = b.video_id ? (out[b.video_id] || { views: (await env.DB.prepare('SELECT views FROM videos WHERE id=?').bind(b.video_id).first('views')) || 0, people: 0, leads: 0, sales: 0, rev: 0 }) : null;
+  return html(briefPage({ b, shared: false, saveUrl: `/admin/briefs/${id}/save`, origin: url.origin, offers, links, result, notice, business }));
+}
+
+// The editor link: one brief, no dashboard, no numbers. Only works while the owner has the link turned on.
+async function sharedBrief(p, req, env, url) {
+  const [, , token, action] = p.split('/');
+  const b = shareOk(token) ? await getBrief(env, 'share', token) : null;
+  const robots = { 'x-robots-tag': 'noindex' };
+  if (!b) return html(layout('Link turned off', `<main class="wrap" style="max-width:520px"><div class="card"><h1>This link is <em>off</em></h1><p class="muted">The owner turned this brief's link off, or it never existed. Ask them for a new one.</p></div></main>`), 404, robots);
+  if (req.method === 'POST' && action === 'save') {
+    const out = await saveBrief(env, b, await readBody(req));
+    return wantsJSON(req) ? json(out) : Response.redirect(`${url.origin}/b/${token}?n=Saved.`, 303);
+  }
+  const offers = (await env.DB.prepare('SELECT id, name FROM offers ORDER BY created').all()).results;
+  const business = (await meta.get(env, 'business_name')) || '';
+  return html(briefPage({ b, shared: true, saveUrl: `/b/${token}/save`, origin: url.origin, offers, links: [], result: null, notice: url.searchParams.get('n'), business }), 200, robots);
 }
 
 /* ---------- videos: title + thumb via oEmbed (no key), views via YouTube Data API (optional key) ---------- */

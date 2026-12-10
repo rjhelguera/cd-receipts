@@ -62,6 +62,14 @@ Expect roughly 80% of sales to attribute cleanly; that is normal for every tool 
 - **Email tools** (Kit, Mailchimp, ActiveCampaign…): add a hidden `ytc` field to your form, or send new subscribers to `/api/lead` through Zapier.
 - **YouTube view counts**: optional free YouTube Data API key (Settings) fills in views and titles; otherwise type views in from YouTube Studio.
 
+## Video briefs and the hand-off guide
+
+The dashboard has three tabs.
+
+- **Receipts**: the tracker described above.
+- **Video briefs**: one page for every video, saved so you build up an archive. The owner fills in the top half (who it's for, what it sells, and the PLAN: Promise/title, Look/thumbnail, Approach/format, Next step/call to action). The team fills in the rest: the INTRO (Instant confirmation, Name the pain, Track record, Raise the stakes, Outcomes), edit notes, and the NO B.S. check before delivery (No typos, On brand, Backup ready, SOP followed). Briefs save as you type. Turn on an **editor link** to let your editor or creative director open and fill in that one brief without seeing your dashboard or any numbers. Once the video is live, paste its YouTube link and the brief shows the clicks, leads, sales and revenue it brought in. **Duplicate** copies the goal, PLAN and intro into a new brief for the next video in a series. **Copy as text** gives you the whole brief to paste into Slack or an email.
+- **Hand-off guide**: links to the free guide *Turn Your Editor Into A Creative Director*.
+
 ## Next steps inside the dashboard
 
 The bottom of the dashboard points to a free live channel review on Creative Direct Live, the free guide *Turn Your Editor Into A Creative Director*, and how to work with Creative Direct — and, last, to RevTrack for people who've outgrown the free tool.
@@ -79,7 +87,8 @@ One-click rewriting of every description on your channel, funnel-path visualisat
 ## Files
 
 - `src/worker.js` — redirects, APIs, Stripe webhook, dashboard data
-- `src/admin.js` — the dashboard, settings, login pages
+- `src/admin.js` — the dashboard, settings, login pages and the tab bar
+- `src/briefs.js` — video briefs (the fields live in `SECTIONS`; edit them to fit your process) and the hand-off guide tab
 - `src/snippet.js` — the `/t.js` script for your pages
 - `src/config.js` — name, tagline and the links shown in the dashboard (edit before you deploy your own fork)
 - `src/brand.js` — the Creative Direct mark
