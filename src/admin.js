@@ -1,6 +1,7 @@
 // Dashboard, settings, login and setup pages. Plain HTML + CSS, no build step.
 import { MARK } from './brand.js';
 import { CONFIG } from './config.js';
+import { VERSION } from './version.js';
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (n, cur = 'USD') => { n = Number(n) || 0; try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: n % 1 ? 2 : 0 }).format(n); } catch { return '$' + n.toFixed(0); } };
 const num = n => new Intl.NumberFormat('en-US').format(Number(n) || 0);
@@ -235,10 +236,11 @@ export function dashboardPage(d) {
     <div class="card"><h3>Want videos that sell, made for you?</h3><div class="small muted">Creative Direct runs YouTube for business owners: strategy, scripting, thumbnails, editing, publishing and reporting.</div><a class="btn ghost" href="${esc(cd.apply)}" target="_blank" rel="noopener">Work with Creative Direct →</a></div>
     <div class="card"><h3>Outgrown this? ${esc(revtrack.name)}</h3><div class="small muted">${esc(revtrack.blurb)} ${esc(CONFIG.name)} is the free starting point; ${esc(revtrack.name)} is the full version.</div><a class="btn ghost" href="${esc(revtrack.url)}" target="_blank" rel="noopener">See ${esc(revtrack.name)} →</a></div>
   </div>
-  <div class="foot">${MARK}<span>${esc(CONFIG.name)} is free, open-source and provided as-is by <a href="${esc(cd.site)}">Creative Direct</a>. Your data stays in your own Cloudflare account.</span><a href="${esc(cd.report)}" target="_blank" rel="noopener">Report a problem or idea</a><a href="${esc(cd.show)}" target="_blank" rel="noopener">Watch the show</a><a href="${esc(cd.aiPolicy)}" target="_blank" rel="noopener">How we use AI</a></div>
+  <div class="foot">${MARK}<span>${esc(CONFIG.name)} is free, open-source and provided as-is by <a href="${esc(cd.site)}">Creative Direct</a>. Your data stays in your own Cloudflare account. v${VERSION}</span><a href="${esc(cd.report)}" target="_blank" rel="noopener">Report a problem or idea</a><a href="${esc(cd.show)}" target="_blank" rel="noopener">Watch the show</a><a href="${esc(cd.aiPolicy)}" target="_blank" rel="noopener">How we use AI</a></div>
   </main>`;
 
   const js = `<script>
+  (function(){var cur='${VERSION}';fetch('${CONFIG.updates.versionUrl}',{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){var m=t.match(/VERSION = '([0-9.]+)'/);if(!m)return;var a=m[1].split('.').map(Number),b=cur.split('.').map(Number),newer=false;for(var i=0;i<3;i++){if((a[i]||0)>(b[i]||0)){newer=true;break}if((a[i]||0)<(b[i]||0))break}if(!newer)return;var n=(t.match(/NOTES = '([^']*)'/)||[])[1]||'';var d=document.createElement('div');d.className='notice';d.id='update-notice';d.innerHTML='<b>Update available: v'+m[1]+'</b> (you have v'+cur+'). '+n.replace(/</g,'&lt;')+' <a href="${CONFIG.updates.howUrl}" target="_blank" rel="noopener">How to update (2 minutes) →</a>';var k=document.querySelector('.kpis');if(k)k.parentNode.insertBefore(d,k)}).catch(function(){})})();
   document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{navigator.clipboard.writeText(b.dataset.copy).then(()=>{const t=b.textContent;b.textContent='copied';setTimeout(()=>b.textContent=t,1200)})}));
   document.querySelectorAll('table').forEach(tb=>{const ths=[...tb.querySelectorAll('thead th')];ths.forEach((th,i)=>{if(!th.textContent.trim())return;th.addEventListener('click',()=>{const tbody=tb.tBodies[0];const rows=[...tbody.rows];const num=th.classList.contains('n');const dir=th.dataset.dir==='asc'?'desc':'asc';ths.forEach(h=>h.removeAttribute('data-dir'));th.dataset.dir=dir;rows.sort((a,b)=>{const A=a.cells[i],B=b.cells[i];if(!A||!B)return 0;let x=num?parseFloat(A.dataset.v??A.textContent.replace(/[^0-9.-]/g,''))||0:A.textContent.trim().toLowerCase();let y=num?parseFloat(B.dataset.v??B.textContent.replace(/[^0-9.-]/g,''))||0:B.textContent.trim().toLowerCase();return (x<y?-1:x>y?1:0)*(dir==='asc'?1:-1)});rows.forEach(r=>tbody.appendChild(r))})})});
   </script>`;
