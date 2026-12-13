@@ -1,3 +1,2 @@
-// The version of Receipts this copy is running. The dashboard compares it with the latest one on GitHub.
-export const VERSION = '1.1.0';
-export const NOTES = 'Adds the update notice, the one-click updater and a Report a problem link.';
+export const VERSION = '1.1.1';
+export const NOTES = 'Fixes the check on new link codes so only lowercase letters, numbers and dashes are accepted.';
