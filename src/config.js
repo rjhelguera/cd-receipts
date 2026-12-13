@@ -8,6 +8,7 @@ export const CONFIG = {
   cd: {
     name: 'Creative Direct',
     site: 'https://www.creative-direct.com/',
+    report: 'https://receipts.creative-direct.com/report',       // send a bug report or request
     review: 'https://creative-direct.com/go/receipts-review',   // free channel review on Creative Direct Live
     guide: 'https://creative-direct.com/go/receipts-guide',     // free guide: Turn Your Editor Into A Creative Director
     apply: 'https://creative-direct.com/go/receipts-apply',     // work with Creative Direct
