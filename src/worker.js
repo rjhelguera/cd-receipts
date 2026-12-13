@@ -84,6 +84,7 @@ const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const normEmail = e => clean(e, 200).toLowerCase();
 const cidOk = c => /^[a-z0-9_-]{6,40}$/i.test(c || '');
 const codeOk = c => /^[a-z0-9][a-z0-9-]{0,48}$/.test(c || '');
+const HOOK_RE = /^https:\/\/api\.cloudflare\.com\/client\/v4\/workers\/builds\/deploy_hooks\/[0-9a-f-]{36}$/;
 const meta = {
   get: (env, k) => env.DB.prepare('SELECT v FROM meta WHERE k=?').bind(k).first('v'),
   set: (env, k, v) => env.DB.prepare('INSERT INTO meta (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, v).run(),
@@ -310,14 +311,16 @@ async function admin(p, req, env, url) {
       for (const k of ['stripe_secret', 'yt_api_key', 'fallback_url', 'business_name']) if (f.has(k)) await meta.set(env, k, g(k, 500));
       if (g('new_password')) { if (g('new_password').length < 8) return back('Password needs 8+ characters.'); const salt = rid(); await meta.set(env, 'admin_salt', salt); await meta.set(env, 'admin_hash', await sha256(salt + g('new_password'))); }
       if (f.get('rotate_api_key')) await meta.set(env, 'api_key', rid() + rid());
+      if (f.has('update_hook')) { const h = g('update_hook'); if (h && !HOOK_RE.test(h)) return Response.redirect(url.origin + '/admin/settings?n=' + encodeURIComponent('Everything else was saved, but that does not look like a Cloudflare deploy hook link. Copy it again from Cloudflare: Settings, Builds, Deploy Hooks.'), 303); await meta.set(env, 'update_hook', h); }
       return Response.redirect(url.origin + '/admin/settings?n=Saved.', 303);
     }
+    if (p === '/admin/update') { const h = await meta.get(env, 'update_hook'); if (!h || !HOOK_RE.test(h)) return back('Turn on one-click updates in Settings first.'); let ok = false; try { const r = await fetch(h, { method: 'POST' }); ok = r.ok; } catch {} return back(ok ? 'Update started. Give it about a minute, then refresh this page.' : 'Could not start the update. Check the deploy hook link in Settings.'); }
     if (p === '/admin/refresh') { const n = await refreshVideos(env); return back(n === null ? 'Add a YouTube API key in Settings to refresh view counts automatically.' : `Refreshed ${n} videos.`); }
     return back('Unknown action.');
   }
 
   if (p === '/admin/settings') {
-    const s = {}; for (const k of ['stripe_secret', 'yt_api_key', 'fallback_url', 'business_name', 'api_key']) s[k] = (await meta.get(env, k)) || '';
+    const s = {}; for (const k of ['stripe_secret', 'yt_api_key', 'fallback_url', 'business_name', 'api_key', 'update_hook']) s[k] = (await meta.get(env, k)) || '';
     return html(settingsPage({ s, origin: url.origin, notice: url.searchParams.get('n') }));
   }
   if (p === '/admin/leads.csv' || p === '/admin/sales.csv' || p === '/admin/clicks.csv') {
@@ -400,5 +403,6 @@ async function loadDashboard(env, range) {
   }
   const ytError = await meta.get(env, 'yt_error'); const hasKey = !!(await meta.get(env, 'yt_api_key'));
   const business = (await meta.get(env, 'business_name')) || '';
-  return { offers, links, videos, clicksByCode, clicksAll, leadsByCode, salesByCode, kpi, series, recentLeads, recentSales, journeys, days, ytError, hasKey, business };
+  const hasHook = !!(await meta.get(env, 'update_hook'));
+  return { hasHook, offers, links, videos, clicksByCode, clicksAll, leadsByCode, salesByCode, kpi, series, recentLeads, recentSales, journeys, days, ytError, hasKey, business };
 }
