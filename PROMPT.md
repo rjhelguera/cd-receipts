@@ -100,6 +100,20 @@ Tell them: Creative Direct Receipts is free and provided as-is by Creative Direc
 
 If you cannot get them past a step, ask them to report it at https://receipts.creative-direct.com/report (they are in a 30-person early trial and every report gets read).
 
+## Updates
+
+When a new version is out, their dashboard shows "Update available". Updating never touches their data or their settings.
+
+Turn on one-click updates once (2 minutes), ideally right after step 1:
+
+1. Cloudflare dashboard → Workers & Pages → their Receipts project → Settings → Builds → Deploy Hooks → Add.
+2. Name it `update`, pick the branch `main`, press Save, then copy the link it shows.
+3. In Receipts: Settings → One-click updates → paste the link → Save.
+
+From then on the "Update available" notice has an **Update now** button. It takes about a minute, then they refresh the page.
+
+Without the hook: Cloudflare → their project → Deployments → the three dots on the top row → Retry build. Cloudflare refuses this on a project's very first build ("Cannot retry a build that was created with a seed_repo override"), so set up the hook in that case. Step by step: https://receipts.creative-direct.com/update
+
 ## Things that go wrong
 
 - *Dashboard shows "Not found"*: they opened `/go/…` without a code or a typo. The dashboard is at `/admin`.
