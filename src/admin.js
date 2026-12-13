@@ -214,7 +214,7 @@ export function dashboardPage(d) {
   <h2>Tracked links</h2>
   <div class="grid2" style="grid-template-columns:2fr 1fr"><div class="card">${linkTable}</div>
     <div class="card"><h3>New tracked link</h3><form method="post" action="/admin/link" class="f">
-      <div><label>Code (becomes ${esc(origin)}/go/<b>code</b>)</label><input name="code" required placeholder="v12-guide" pattern="[a-z0-9][a-z0-9-]*"></div>
+      <div><label>Code (becomes ${esc(origin)}/go/<b>code</b>)</label><input name="code" required placeholder="v12-guide" pattern="[a-z0-9][a-z0-9\\-]*"></div>
       <div><label>Offer</label><select name="offer" required>${offers.map(o => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('') || '<option value="">Add an offer first</option>'}</select></div>
       <div><label>YouTube video it goes under (paste the link)</label><input name="video" placeholder="https://youtu.be/…"></div>
       <div class="row"><div><label>Placement</label><select name="placement"><option>description</option><option>pinned-comment</option><option>end-screen</option><option>community-post</option><option>short</option><option>channel-about</option><option>other</option></select></div><div><label>Label (optional)</label><input name="label" placeholder="E12 description: guide"></div></div>
