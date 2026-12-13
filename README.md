@@ -76,6 +76,20 @@ One-click rewriting of every description on your channel, funnel-path visualisat
 - Free tool, provided as-is under the MIT licence. There is no support line. Issues and pull requests are welcome on GitHub.
 - You are responsible for your own privacy notice. The tracker stores: click time, link code, country, referring page, browser string, an anonymous visitor id, and the emails/names you send it. No IP addresses are stored.
 
+## Updates
+
+When a new version is out, your dashboard shows "Update available". Updating never touches your data or your settings.
+
+Turn on one-click updates once (2 minutes):
+
+1. Cloudflare dashboard → Workers & Pages → your Receipts project → Settings → Builds → Deploy Hooks → Add.
+2. Name it `update`, pick the branch `main`, press Save, then copy the link it shows.
+3. In Receipts: Settings → One-click updates → paste the link → Save.
+
+From then on the "Update available" notice has an **Update now** button. It takes about a minute, then refresh the page.
+
+Without the hook: Cloudflare → your project → Deployments → the three dots on the top row → Retry build. Cloudflare refuses this on a project's very first build ("Cannot retry a build that was created with a seed_repo override"), so set up the hook in that case. Step by step: https://receipts.creative-direct.com/update
+
 ## Files
 
 - `src/worker.js` — redirects, APIs, Stripe webhook, dashboard data
