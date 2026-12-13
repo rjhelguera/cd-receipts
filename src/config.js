@@ -4,6 +4,11 @@ export const CONFIG = {
   tagline: 'Receipts for every YouTube video: clicks, leads, sales.',
   // Where /go/<unknown-code> sends people (can be overridden in Settings).
   fallbackUrl: 'https://www.youtube.com/',
+  // Where the dashboard looks for a newer version, and the page that explains how to update.
+  updates: {
+    versionUrl: 'https://raw.githubusercontent.com/rjhelguera/cd-receipts/main/src/version.js',
+    howUrl: 'https://receipts.creative-direct.com/update',
+  },
   // Creative Direct — the people who made this tool. The /go codes are tracked on creative-direct.com.
   cd: {
     name: 'Creative Direct',
