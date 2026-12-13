@@ -186,7 +186,7 @@ export function dashboardPage(d) {
   const body = `<main class="wrap">
   <div class="top"><div class="brand">${MARK}<div><div class="kicker">${esc(CONFIG.name)}${business ? ' · ' + esc(business) : ''}</div><h1>Which videos <em>sell</em></h1><div class="muted small">Clicks, leads and sales per video. ${range === 'all' ? 'All time' : `Last ${days} days`}.</div></div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="pills">${['7', '30', '90', 'all'].map(r => `<a href="/admin?r=${r}" class="${r === range ? 'on' : ''}">${r === 'all' ? 'All time' : r + ' days'}</a>`).join('')}</span>
-    <form method="post" action="/admin/refresh"><button class="btn ghost sm" title="Refresh view counts from YouTube">↻ Refresh</button></form><a class="btn ghost sm" href="/admin/settings">Settings</a><a class="btn ghost sm" href="/admin/logout">Log out</a></div></div>
+    <form method="post" action="/admin/refresh"><button class="btn ghost sm" title="Refresh view counts from YouTube">↻ Refresh</button></form><a class="btn ghost sm" href="${esc(cd.report)}" target="_blank" rel="noopener">Report a problem</a><a class="btn ghost sm" href="/admin/settings">Settings</a><a class="btn ghost sm" href="/admin/logout">Log out</a></div></div>
   ${notice ? `<div class="notice">${esc(notice)}</div>` : ''}
   ${ytError ? `<div class="notice" style="border-color:var(--bad)">${esc(ytError)}</div>` : ''}
   ${allDone ? '' : `<div class="card" style="margin-bottom:14px"><h3>Getting started</h3><div class="steps">${steps.map((s, i) => `<div class="step ${s.done ? 'done' : ''}"><div class="n">${s.done ? '✓' : i + 1}</div><div><b>${s.t}</b><div class="small muted">${s.d}</div></div></div>`).join('')}</div></div>`}
@@ -235,7 +235,7 @@ export function dashboardPage(d) {
     <div class="card"><h3>Want videos that sell, made for you?</h3><div class="small muted">Creative Direct runs YouTube for business owners: strategy, scripting, thumbnails, editing, publishing and reporting.</div><a class="btn ghost" href="${esc(cd.apply)}" target="_blank" rel="noopener">Work with Creative Direct →</a></div>
     <div class="card"><h3>Outgrown this? ${esc(revtrack.name)}</h3><div class="small muted">${esc(revtrack.blurb)} ${esc(CONFIG.name)} is the free starting point; ${esc(revtrack.name)} is the full version.</div><a class="btn ghost" href="${esc(revtrack.url)}" target="_blank" rel="noopener">See ${esc(revtrack.name)} →</a></div>
   </div>
-  <div class="foot">${MARK}<span>${esc(CONFIG.name)} is free, open-source and provided as-is by <a href="${esc(cd.site)}">Creative Direct</a>. Your data stays in your own Cloudflare account.</span><a href="${esc(cd.show)}" target="_blank" rel="noopener">Watch the show</a><a href="${esc(cd.aiPolicy)}" target="_blank" rel="noopener">How we use AI</a></div>
+  <div class="foot">${MARK}<span>${esc(CONFIG.name)} is free, open-source and provided as-is by <a href="${esc(cd.site)}">Creative Direct</a>. Your data stays in your own Cloudflare account.</span><a href="${esc(cd.report)}" target="_blank" rel="noopener">Report a problem or idea</a><a href="${esc(cd.show)}" target="_blank" rel="noopener">Watch the show</a><a href="${esc(cd.aiPolicy)}" target="_blank" rel="noopener">How we use AI</a></div>
   </main>`;
 
   const js = `<script>
